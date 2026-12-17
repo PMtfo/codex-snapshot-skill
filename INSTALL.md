@@ -22,19 +22,14 @@
 # 1. 克隆到一个常驻位置
 git clone git@github.com:PMtfo/codex-snapshot-skill.git ~/codex-snapshot-skill
 
-# 2. 跑安装脚本
+# 2. 先预览，再安装
+bash ~/codex-snapshot-skill/install.sh --dry-run
 bash ~/codex-snapshot-skill/install.sh
-
-# install.sh 做的事:
-#   a. 校验依赖 (Python / Codex.app / sqlite3 都得在)
-#   b. 在以下 3 个目录建 symlink 指向本仓库 skills/codex-snapshot/:
-#      ~/.claude/skills/codex-snapshot                  (Claude Code)
-#      ~/.codex/skills/codex-snapshot                   (Codex 自己)
-#      ~/.cursor/agent-shared/skills/codex-snapshot     (Cursor)
-#   c. 同样对 ccc-syn-skill 建 3 端 symlink
-#   d. 给所有 Python 脚本和 smoke.sh 加可执行权限
-#   e. 验证 import 不报错
 ```
+
+脚本先检查依赖与 Python 模块，再为 Claude、Codex 和 Cursor 连接两个技能。
+已有目录、其他来源的链接和断链都会保留，并打印提示。重复运行会跳过已连接的路径。
+使用同一仓库更新时先检查本地改动，再在干净的 main 分支运行 `git pull --ff-only`。
 
 ### 方式二：手动安装 (绕过 install.sh)
 
@@ -131,20 +126,9 @@ open /Applications/Codex.app
 
 ```bash
 bash ~/codex-snapshot-skill/uninstall.sh
-# 或手动
-rm ~/.claude/skills/codex-snapshot
-rm ~/.codex/skills/codex-snapshot
-rm ~/.cursor/agent-shared/skills/codex-snapshot
-rm ~/.claude/skills/ccc-syn-skill 2>/dev/null
-# ...
 ```
 
-注意：卸载**只删 symlink，不删 `~/.codex-snapshots/` 下你已经打的快照**。要彻底清空：
-
-```bash
-# 慎重! 会删除所有本地快照
-rm -rf ~/.codex-snapshots
-```
+仅移除指向本仓库的链接，保留其他来源、仓库本身和已有快照。
 
 ## 同时改多个 Agent 端的 skill
 

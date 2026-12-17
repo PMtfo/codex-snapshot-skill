@@ -95,28 +95,13 @@ def _iter_transcript_paths() -> Iterable[Path]:
 def _load_thread_names() -> dict[str, dict[str, str]]:
     """从 session_index.jsonl + state_5.sqlite 读取标题；SQLite 标题优先。"""
     records: dict[str, dict[str, str]] = {}
-    if not CODEX_SESSION_INDEX.exists():
-        records = {}
-    else:
-        try:
-            for line in CODEX_SESSION_INDEX.read_text(encoding="utf-8", errors="replace").splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    row = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(row, dict):
-                    continue
-                thread_id = str(row.get("id") or "").strip()
-                if not thread_id:
-                    continue
-                records[thread_id] = {
-                    "thread_name": str(row.get("thread_name") or "").strip(),
-                    "updated_at": str(row.get("updated_at") or "").strip(),
-                }
-        except OSError:
-            records = {}
+    for row in _read_rows(CODEX_SESSION_INDEX):
+        thread_id = str(row.get("id") or "").strip()
+        if thread_id:
+            records[thread_id] = {
+                "thread_name": str(row.get("thread_name") or "").strip(),
+                "updated_at": str(row.get("updated_at") or "").strip(),
+            }
 
     if CODEX_STATE_DB.exists():
         try:
@@ -185,8 +170,7 @@ def _clean_title(text: str) -> str:
     return _single_line(text, 180)
 
 
-def _read_rows(path: Path, max_rows: int | None = None) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
+def _read_rows(path: Path, max_rows: int | None = None) -> Iterable[dict[str, Any]]:
     try:
         with path.open("r", encoding="utf-8", errors="replace") as handle:
             for index, line in enumerate(handle):
@@ -197,10 +181,9 @@ def _read_rows(path: Path, max_rows: int | None = None) -> list[dict[str, Any]]:
                 except json.JSONDecodeError:
                     continue
                 if isinstance(row, dict):
-                    rows.append(row)
+                    yield row
     except OSError:
-        return []
-    return rows
+        return
 
 
 def _session_meta(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -210,22 +193,6 @@ def _session_meta(rows: list[dict[str, Any]]) -> dict[str, Any]:
             if isinstance(payload, dict):
                 return payload
     return {}
-
-
-def _first_user_title(rows: list[dict[str, Any]], fallback: str) -> str:
-    for row in rows:
-        payload = _payload_message(row)
-        if payload is None:
-            continue
-        if str(payload.get("role") or "") != "user":
-            continue
-        text = _message_text(payload)
-        if not text or _is_system_noise(text):
-            continue
-        cleaned = _clean_title(text)
-        if cleaned:
-            return cleaned
-    return fallback
 
 
 def _search_text_from_rows(rows: list[dict[str, Any]]) -> str:
@@ -253,7 +220,7 @@ def _project_from_meta(meta: dict[str, Any], path: Path) -> str:
 
 
 def _record_from_path(path: Path, thread_names: dict[str, dict[str, str]]) -> TranscriptRef | None:
-    rows = _read_rows(path, max_rows=200)
+    rows = list(_read_rows(path, max_rows=200))
     if not rows:
         return None
     meta = _session_meta(rows)
@@ -268,7 +235,8 @@ def _record_from_path(path: Path, thread_names: dict[str, dict[str, str]]) -> Tr
         return None
     timestamps = [str(row.get("timestamp")) for row in rows if row.get("timestamp")]
     index_record = thread_names.get(session_id, {})
-    title = index_record.get("thread_name") or _first_user_title(rows, fallback=session_id)
+    search_text = _search_text_from_rows(rows)
+    title = index_record.get("thread_name") or search_text.partition("\n")[0] or session_id
     updated = index_record.get("updated_at") or (timestamps[-1] if timestamps else "")
     return TranscriptRef(
         session_id=session_id,
@@ -277,7 +245,7 @@ def _record_from_path(path: Path, thread_names: dict[str, dict[str, str]]) -> Tr
         title=title,
         created_at=_format_timestamp(str(meta.get("timestamp") or (timestamps[0] if timestamps else ""))),
         updated_at=_format_timestamp(updated),
-        search_text=_search_text_from_rows(rows),
+        search_text=search_text,
     )
 
 

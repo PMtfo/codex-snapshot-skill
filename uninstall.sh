@@ -5,6 +5,7 @@
 
 set -euo pipefail
 
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 info() { echo "[uninstall] $*"; }
 
 declare -a TARGETS=(
@@ -19,6 +20,10 @@ for target_dir in "${TARGETS[@]}"; do
         path="$target_dir/$skill"
         if [[ -L "$path" ]]; then
             target=$(readlink "$path")
+            if [[ "$target" != "$root/skills/$skill" ]]; then
+                info "保留其他安装来源的链接 $path"
+                continue
+            fi
             rm "$path"
             info "已删 symlink: $path -> $target"
         elif [[ -e "$path" ]]; then
@@ -29,12 +34,10 @@ done
 
 info ""
 info "=================================================="
-info "✓ symlink 已全部清理"
+info "✓ 本仓库链接已清理"
 info "=================================================="
 info ""
 info "未删除:"
 info "  - 仓库本身 ($(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd))"
 info "  - 本地快照仓库 ~/.codex-snapshots/  (体量可能大, 慎重)"
 info ""
-info "如要彻底清空(慎重!):"
-info "  rm -rf ~/.codex-snapshots"
